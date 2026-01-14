@@ -23,10 +23,11 @@ type LogEntry struct {
 
 // Statistics представляет агрегированную статистику
 type Statistics struct {
-	TotalRequests   int
-	ErrorCount      int
-	RequestsByIP    map[string]int
-	AverageRespTime float64
+	TotalRequests         int
+	ErrorCount            int
+	RequestsByIP          map[string]int
+	AverageRespTime       float64
+	AverageErrorRespTime  float64
 }
 
 // readLogs читает CSV файл и отправляет записи в канал
@@ -108,24 +109,17 @@ func processLogs(ctx context.Context, input <-chan LogEntry, numWorkers int) <-c
 		go func() {
 			defer wg.Done()
 
-			for {
+			for entry := range input {
+				// Валидация записи
+				if entry.IP == "" || entry.Method == "" || entry.URL == "" {
+					continue
+				}
+
+				// Отправка в выходной канал с проверкой контекста
 				select {
 				case <-ctx.Done():
 					return
-				case entry, ok := <-input:
-					if !ok {
-						return
-					}
-
-					if entry.IP == "" || entry.Method == "" || entry.URL == "" {
-						continue
-					}
-
-					select {
-					case <-ctx.Done():
-						return
-					case output <- entry:
-					}
+				case output <- entry:
 				}
 			}
 		}()
@@ -155,18 +149,21 @@ func filterLogs(input <-chan LogEntry, minStatus int) <-chan LogEntry {
 	return output
 }
 
-// calculateStats считает агрегированную статистику
-func calculateStats(input <-chan LogEntry) Statistics {
+// calculateStats считает агрегированную статистику по всем записям
+// minStatus используется для подсчета ошибок отдельно
+func calculateStats(input <-chan LogEntry, minStatus int) Statistics {
 	stats := Statistics{
 		RequestsByIP: make(map[string]int),
 	}
 
 	totalRespTime := 0
+	errorRespTime := 0
 
 	for entry := range input {
 		stats.TotalRequests++
-		if entry.StatusCode >= 400 {
+		if entry.StatusCode >= minStatus {
 			stats.ErrorCount++
+			errorRespTime += entry.ResponseTime
 		}
 		stats.RequestsByIP[entry.IP]++
 		totalRespTime += entry.ResponseTime
@@ -174,6 +171,10 @@ func calculateStats(input <-chan LogEntry) Statistics {
 
 	if stats.TotalRequests > 0 {
 		stats.AverageRespTime = float64(totalRespTime) / float64(stats.TotalRequests)
+	}
+
+	if stats.ErrorCount > 0 {
+		stats.AverageErrorRespTime = float64(errorRespTime) / float64(stats.ErrorCount)
 	}
 
 	return stats

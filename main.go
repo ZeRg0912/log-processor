@@ -56,8 +56,12 @@ func main() {
 	}
 
 	processedChan := processLogs(ctx, logChan, *numWorkers)
-	filteredChan := filterLogs(processedChan, *minStatus)
-	stats := calculateStats(filteredChan)
+	
+	// Статистика считается по всем обработанным записям (до фильтрации)
+	stats := calculateStats(processedChan, *minStatus)
+	
+	// Для вывода ошибок можно использовать фильтрацию отдельно
+	// Но так как статистика уже посчитана, здесь просто выводим результаты
 
 	// Вывод результатов
 	fmt.Println("\n=== LOG PROCESSING RESULTS ===")
@@ -69,6 +73,12 @@ func main() {
 		fmt.Printf("Average response time: %.2f ms\n", stats.AverageRespTime)
 	} else {
 		fmt.Println("Average response time: 0 ms")
+	}
+
+	if stats.ErrorCount > 0 {
+		fmt.Printf("Average error response time (status >= %d): %.2f ms\n", *minStatus, stats.AverageErrorRespTime)
+	} else {
+		fmt.Printf("Average error response time (status >= %d): 0 ms (no errors)\n", *minStatus)
 	}
 
 	printTopIPs(stats.RequestsByIP, *topIPs)

@@ -80,7 +80,7 @@ func TestCalculateStats(t *testing.T) {
 	input <- LogEntry{StatusCode: 403, IP: "192.168.1.3", ResponseTime: 400}
 	close(input)
 
-	stats := calculateStats(input)
+	stats := calculateStats(input, 400)
 
 	if stats.TotalRequests != 4 {
 		t.Errorf("Expected 4 total requests, got %d", stats.TotalRequests)
@@ -94,6 +94,10 @@ func TestCalculateStats(t *testing.T) {
 	if stats.AverageRespTime != 250.0 {
 		t.Errorf("Expected average response time 250.0, got %.2f", stats.AverageRespTime)
 	}
+	// Проверка среднего времени ответа ошибок: (200 + 300 + 400) / 3 = 300.0
+	if stats.AverageErrorRespTime != 300.0 {
+		t.Errorf("Expected average error response time 300.0, got %.2f", stats.AverageErrorRespTime)
+	}
 }
 
 func TestProcessLogsWithContext(t *testing.T) {
@@ -102,7 +106,13 @@ func TestProcessLogsWithContext(t *testing.T) {
 
 	input := make(chan LogEntry, 5)
 	for i := 0; i < 5; i++ {
-		input <- LogEntry{StatusCode: 200 + i, IP: "192.168.1.1", ResponseTime: 100}
+		input <- LogEntry{
+			StatusCode:   200 + i,
+			IP:           "192.168.1.1",
+			Method:       "GET",
+			URL:          "/api/test",
+			ResponseTime: 100,
+		}
 	}
 	close(input)
 
